@@ -1,0 +1,12 @@
+---
+title: "Project 5"
+subtitle: "due Friday, December 4, 2026"
+author: "Daniel Martínez"
+format: pdf
+execute: 
+  warning: false
+  message: false
+---
+
+
+
