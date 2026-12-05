@@ -8,5 +8,421 @@ execute:
   message: false
 ---
 
+```{r}
+
+Sys.setenv(MARIADB_TLS_DISABLE_PEER_VERIFICATION = 1)
+
+con_traffic <- DBI::dbConnect(
+
+  RMariaDB::MariaDB(),
+
+  dbname = "traffic",
+
+  host = Sys.getenv("TRAFFIC_HOST"),
+
+  user = Sys.getenv("TRAFFIC_USER"),
+
+  password = Sys.getenv("TRAFFIC_PWD")
+
+)
+
+```
 
 
+```{sql}
+--| connection: con_traffic
+
+SHOW TABLES;
+```
+
+
+```{sql}
+--| connection: con_traffic
+
+SHOW TABLES LIKE '%nashville%';
+```
+
+
+```{sql}
+--| connection: con_traffic
+--| max.print: -1
+
+DESCRIBE tn_nashville_2020_04_01;
+```
+
+```{sql}
+--| connection: con_traffic
+
+SELECT DISTINCT violation
+   FROM tn_nashville_2020_04_01;
+```
+
+```{sql}
+--| connection: con_traffic
+
+SELECT DISTINCT reason_for_stop
+   FROM tn_nashville_2020_04_01;
+```
+
+
+```{sql}
+--| connection: con_traffic
+
+SELECT DISTINCT subject_race
+   FROM tn_nashville_2020_04_01;
+```
+
+```{sql}
+--| connection: con_traffic
+
+SELECT COUNT(contraband_found) 
+FROM tn_nashville_2020_04_01 
+LIMIT 0, 10;
+```
+
+
+```{sql}
+--| connection: con_traffic
+
+SELECT
+    subject_race,
+    arrest_made,
+    contraband_found
+FROM tn_nashville_2020_04_01
+LIMIT 0, 10;
+```
+
+## Want to look at race and contraband found
+
+```{sql}
+--| connection: con_traffic
+--| output.var: nashville_contraband
+
+SELECT
+    subject_race,
+    arrest_made,
+    contraband_found
+FROM tn_nashville_2020_04_01
+```
+
+```{r}
+library(dplyr)
+contraband_summary <- nashville_contraband |>
+filter(!is.na(subject_race)) |>
+group_by(subject_race) |>
+summarize(
+contraband_stops = n(),
+) |>
+arrange(desc(contraband_stops))
+
+contraband_summary
+```
+
+
+```{r}
+#| echo: FALSE
+
+library(tidyverse)
+library(scales)
+
+contraband_summary |>
+  mutate(
+    subject_race = str_to_title(subject_race),
+    subject_race = fct_reorder(subject_race, contraband_stops)
+  ) |>
+  ggplot(aes(x = contraband_stops, y = subject_race)) +
+  geom_col(fill = "#2c7fb8", width = 0.7) +
+  geom_text(
+    aes(label = comma(contraband_stops)),
+    hjust = -0.15,
+    size = 3.5
+  ) +
+  scale_x_continuous(
+    labels = comma,
+    expand = expansion(mult = c(0, 0.25))
+  ) +
+  coord_cartesian(clip = "off") +
+  labs(
+    title = "Contraband Found by Race",
+    subtitle = "Nashville (2001-2024)",
+    x = "Number of Stops",
+    y = NULL,
+    caption = "Source: Stanford Open Policing Project (Pierson et al., 2020)"
+  ) +
+  theme_minimal(base_size = 13) +
+  theme(
+    panel.grid.major.y = element_blank(),
+    panel.grid.minor = element_blank(),
+    plot.title = element_text(face = "bold")
+  )
+```
+
+## Want to look at people stop by seatbelt violation and contraband found
+
+
+```{sql}
+--| connection: con_traffic
+--| eval: false
+
+SELECT
+    subject_race,
+    reason_for_stop,
+    contraband_found
+FROM tn_nashville_2020_04_01
+WHERE contraband_found = 1
+AND reason_for_stop = "seatbelt violation"
+LIMIT 0, 10;
+
+```
+
+
+```{sql}
+--| connection: con_traffic
+--| output.var: nashville_reason
+
+SELECT 
+    subject_race, 
+    reason_for_stop, 
+    contraband_found,
+    COUNT(*) AS num_stops
+FROM tn_nashville_2020_04_01
+WHERE reason_for_stop = 'seatbelt violation'
+  AND contraband_found IS NOT NULL
+GROUP BY subject_race, reason_for_stop, contraband_found;
+```
+
+
+```{r}
+#| echo: false
+#| fig-width: 8
+#| fig-height: 4.5
+
+library(tidyverse)
+library(scales)
+
+# Replace `your_table` with the output.var name of your SQL table
+nashville_reason |>
+  filter(
+    reason_for_stop == "seatbelt violation",
+    !is.na(contraband_found),
+    !is.na(subject_race),
+  ) |>
+  mutate(
+    subject_race = str_to_title(subject_race),
+    subject_race = fct_reorder(subject_race, num_stops, .fun = sum),
+    contraband_status = if_else(contraband_found == 1, "Found", "Not Found")
+  ) |>
+  ggplot(aes(x = num_stops, y = subject_race, fill = contraband_status)) +
+  geom_col(width = 0.7) +
+  scale_fill_manual(
+    values = c("Found" = "#d95f02", "Not Found" = "#2c7fb8"),
+    name = "Contraband"
+  ) +
+  scale_x_continuous(
+    labels = comma,
+    expand = expansion(mult = c(0, 0.1))
+  ) +
+  labs(
+    title = "Seatbelt Violation Stops by Race and Contraband Outcome",
+    subtitle = "Nashville (2009–2018)",
+    x = "Number of Stops",
+    y = NULL,
+    caption = "Source: Stanford Open Policing Project (Pierson et al., 2020)"
+  ) +
+  theme_minimal(base_size = 13) +
+  theme(
+    panel.grid.major.y = element_blank(),
+    panel.grid.minor = element_blank(),
+    plot.title = element_text(face = "bold"),
+    legend.position = "top"
+  )
+```
+
+
+
+```{r}
+#| echo: false
+#| eval: false
+#| fig-width: 8
+#| fig-height: 4.5
+# This tests the code saving the outcome to table reason
+library(tidyverse)
+library(scales)
+
+# Replace `your_table` with the output.var name of your SQL table
+reason <- nashville_reason |>
+  filter(
+    reason_for_stop == "seatbelt violation",
+    !is.na(contraband_found),
+    !is.na(subject_race),
+  ) |>
+  mutate(
+    subject_race = str_to_title(subject_race),
+    subject_race = fct_reorder(subject_race, num_stops, .fun = sum),
+    contraband_status = if_else(contraband_found == 1, "Found", "Not Found")
+  )
+
+reason
+```
+
+# What type of stop results in the highest number of contraband found
+
+
+```{sql}
+--| connection: con_traffic
+--| eval: false
+
+SELECT
+    subject_race,
+    reason_for_stop,
+    contraband_found
+FROM tn_nashville_2020_04_01
+WHERE contraband_found = 1
+AND reason_for_stop = "seatbelt violation"
+LIMIT 0, 10;
+
+```
+
+
+```{sql}
+--| connection: con_traffic
+
+SELECT 
+    reason_for_stop, 
+    contraband_found,
+    COUNT(*) AS num_stops
+FROM tn_nashville_2020_04_01
+WHERE contraband_found IS NOT NULL
+GROUP BY reason_for_stop, contraband_found;
+```
+
+
+```{sql}
+--| connection: con_traffic
+--| output.var: nashville_violation
+
+SELECT 
+    reason_for_stop, 
+    contraband_found,
+    COUNT(*) AS num_stops
+FROM tn_nashville_2020_04_01
+WHERE contraband_found IS NOT NULL
+GROUP BY reason_for_stop, contraband_found;
+```
+
+```{r}
+library(DBI)
+
+nashville_violation <- dbGetQuery(
+  con_traffic,
+  "SELECT 
+      reason_for_stop, 
+      contraband_found,
+      COUNT(*) AS num_stops
+  FROM tn_nashville_2020_04_01
+  WHERE contraband_found IS NOT NULL
+  GROUP BY reason_for_stop, contraband_found;"
+)
+
+glimpse(nashville_violation)
+```
+
+```{r}
+#| echo: false
+
+knitr::kable(nashville_violation)
+```
+
+
+```{r}
+#| echo: false
+#| fig-width: 8
+#| fig-height: 4.5
+
+library(tidyverse)
+library(scales)
+
+nashville_violation |>
+  filter(
+    !is.na(reason_for_stop),
+    !is.na(contraband_found)
+  ) |>
+  mutate(
+    reason_for_stop = str_to_title(reason_for_stop),
+    reason_for_stop = fct_reorder(reason_for_stop, num_stops, .fun = sum),
+    contraband_status = if_else(contraband_found == 1, "Found", "Not Found")
+  ) |>
+  ggplot(aes(x = num_stops, y = reason_for_stop, fill = contraband_status)) +
+  geom_col(width = 0.7) +
+  scale_fill_manual(
+    values = c("Found" = "#d95f02", "Not Found" = "#2c7fb8"),
+    name = "Contraband"
+  ) +
+  scale_x_continuous(
+    labels = comma,
+    expand = expansion(mult = c(0, 0.1))
+  ) +
+  labs(
+    title = "Violation Stops by Reason and Contraband Outcome",
+    subtitle = "Nashville (2009–2018)",
+    x = "Number of Stops",
+    y = NULL,
+    caption = "Source: Stanford Open Policing Project (Pierson et al., 2020)"
+  ) +
+  theme_minimal(base_size = 13) +
+  theme(
+    panel.grid.major.y = element_blank(),
+    panel.grid.minor = element_blank(),
+    plot.title = element_text(face = "bold"),
+    legend.position = "top"
+  )
+```
+
+
+
+```{r}
+#| echo: false
+#| eval: false
+
+#| fig-width: 8
+#| fig-height: 4.5
+
+library(tidyverse)
+library(scales)
+
+nashville_violation |>
+  filter(
+    reason_for_stop == "seatbelt violation",
+    !is.na(contraband_found),
+    !is.na(subject_race),
+  ) |>
+  mutate(
+    subject_race = str_to_title(subject_race),
+    subject_race = fct_reorder(subject_race, num_stops, .fun = sum),
+    contraband_status = if_else(contraband_found == 1, "Found", "Not Found")
+  ) |>
+  ggplot(aes(x = num_stops, y = subject_race, fill = contraband_status)) +
+  geom_col(width = 0.7) +
+  scale_fill_manual(
+    values = c("Found" = "#d95f02", "Not Found" = "#2c7fb8"),
+    name = "Contraband"
+  ) +
+  scale_x_continuous(
+    labels = comma,
+    expand = expansion(mult = c(0, 0.1))
+  ) +
+  labs(
+    title = "Seatbelt Violation Stops by Race and Contraband Outcome",
+    subtitle = "Nashville (2009–2018)",
+    x = "Number of Stops",
+    y = NULL,
+    caption = "Source: Stanford Open Policing Project (Pierson et al., 2020)"
+  ) +
+  theme_minimal(base_size = 13) +
+  theme(
+    panel.grid.major.y = element_blank(),
+    panel.grid.minor = element_blank(),
+    plot.title = element_text(face = "bold"),
+    legend.position = "top"
+  )
+```
