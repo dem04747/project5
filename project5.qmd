@@ -9,6 +9,7 @@ execute:
 ---
 
 ```{r}
+#| echo: false
 
 Sys.setenv(MARIADB_TLS_DISABLE_PEER_VERIFICATION = 1)
 
@@ -31,6 +32,8 @@ con_traffic <- DBI::dbConnect(
 
 ```{sql}
 --| connection: con_traffic
+--| echo: false
+--| eval: false
 
 SHOW TABLES;
 ```
@@ -38,20 +41,40 @@ SHOW TABLES;
 
 ```{sql}
 --| connection: con_traffic
+--| echo: false
+--| eval: false
 
 SHOW TABLES LIKE '%nashville%';
 ```
+
+## Contraband found during police car stops in Nashville
+
+The [**Stanford Open Policing Project**](https://openpolicing.stanford.edu/data/) (Pierson et al., 2020) includes information about policy car stops from many cities in the US. I have selected the city of Nashville, TN, and focussed on car stops where contraband was found. The table below shows the different fields that are available for Nashville. Not all cities have the same number of fields. For example for Los Angeles only 10 fields are available. 
 
 
 ```{sql}
 --| connection: con_traffic
 --| max.print: -1
-
+--| echo: false
+--| 
 DESCRIBE tn_nashville_2020_04_01;
 ```
 
 ```{sql}
 --| connection: con_traffic
+--| max.print: -1
+--| echo: false
+--| eval: false
+
+DESCRIBE ca_los_angeles_2020_04_01;
+```
+
+For Nashville, 8 different types of violations are reported (table below). I assume these are the violations that lead to the police to stop a car. Interestingly, two fields, **violation** and **reason_for_stop** seem to contain the same information.
+
+
+```{sql}
+--| connection: con_traffic
+--| echo: false
 
 SELECT DISTINCT violation
    FROM tn_nashville_2020_04_01;
@@ -59,6 +82,8 @@ SELECT DISTINCT violation
 
 ```{sql}
 --| connection: con_traffic
+--| echo: false
+--| eval: false
 
 SELECT DISTINCT reason_for_stop
    FROM tn_nashville_2020_04_01;
@@ -67,22 +92,8 @@ SELECT DISTINCT reason_for_stop
 
 ```{sql}
 --| connection: con_traffic
-
-SELECT DISTINCT subject_race
-   FROM tn_nashville_2020_04_01;
-```
-
-```{sql}
---| connection: con_traffic
-
-SELECT COUNT(contraband_found) 
-FROM tn_nashville_2020_04_01 
-LIMIT 0, 10;
-```
-
-
-```{sql}
---| connection: con_traffic
+--| echo: false
+--| eval: false
 
 SELECT
     subject_race,
@@ -97,6 +108,7 @@ LIMIT 0, 10;
 ```{sql}
 --| connection: con_traffic
 --| output.var: nashville_contraband
+--| echo: false
 
 SELECT
     subject_race,
@@ -106,6 +118,8 @@ FROM tn_nashville_2020_04_01
 ```
 
 ```{r}
+#| echo: false
+
 library(dplyr)
 contraband_summary <- nashville_contraband |>
 filter(!is.na(subject_race)) |>
@@ -115,7 +129,7 @@ contraband_stops = n(),
 ) |>
 arrange(desc(contraband_stops))
 
-contraband_summary
+# contraband_summary
 ```
 
 
@@ -157,11 +171,12 @@ contraband_summary |>
   )
 ```
 
-## Want to look at people stop by seatbelt violation and contraband found
+# Stops by a seatbelt violation resulting in contraband found
 
 
 ```{sql}
 --| connection: con_traffic
+--| echo: false
 --| eval: false
 
 SELECT
@@ -179,6 +194,7 @@ LIMIT 0, 10;
 ```{sql}
 --| connection: con_traffic
 --| output.var: nashville_reason
+--| echo: false
 
 SELECT 
     subject_race, 
@@ -271,6 +287,7 @@ reason
 ```{sql}
 --| connection: con_traffic
 --| eval: false
+--| echo: false
 
 SELECT
     subject_race,
@@ -286,20 +303,8 @@ LIMIT 0, 10;
 
 ```{sql}
 --| connection: con_traffic
-
-SELECT 
-    reason_for_stop, 
-    contraband_found,
-    COUNT(*) AS num_stops
-FROM tn_nashville_2020_04_01
-WHERE contraband_found IS NOT NULL
-GROUP BY reason_for_stop, contraband_found;
-```
-
-
-```{sql}
---| connection: con_traffic
 --| output.var: nashville_violation
+--| echo: false
 
 SELECT 
     reason_for_stop, 
@@ -311,6 +316,8 @@ GROUP BY reason_for_stop, contraband_found;
 ```
 
 ```{r}
+#| echo: false
+
 library(DBI)
 
 nashville_violation <- dbGetQuery(
@@ -324,7 +331,7 @@ nashville_violation <- dbGetQuery(
   GROUP BY reason_for_stop, contraband_found;"
 )
 
-glimpse(nashville_violation)
+# glimpse(nashville_violation)
 ```
 
 ```{r}
@@ -363,7 +370,7 @@ nashville_violation |>
     expand = expansion(mult = c(0, 0.1))
   ) +
   labs(
-    title = "Violation Stops by Reason and Contraband Outcome",
+    title = "Reason for Stop and Contraband Outcome",
     subtitle = "Nashville (2009–2018)",
     x = "Number of Stops",
     y = NULL,
